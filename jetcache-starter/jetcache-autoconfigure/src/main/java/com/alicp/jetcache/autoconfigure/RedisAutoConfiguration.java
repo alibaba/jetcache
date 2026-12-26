@@ -25,6 +25,7 @@ import java.lang.reflect.Method;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
@@ -167,7 +168,7 @@ public class RedisAutoConfiguration {
                 if (ClassUtils.isPresent("org.springframework.boot.context.properties.bind.Binder",
                         this.getClass().getClassLoader())) {
                     // Spring Boot 2.0+
-                    String prefix = ct.subTree("poolConfig").getPrefix().toLowerCase();
+                    String prefix = ct.subTree("poolConfig").getPrefix().toLowerCase(Locale.ROOT);
 
                     // invoke following code by reflect
                     // Binder binder = Binder.get(environment);
