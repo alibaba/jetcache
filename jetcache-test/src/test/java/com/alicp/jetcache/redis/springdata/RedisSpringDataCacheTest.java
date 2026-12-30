@@ -1,5 +1,6 @@
 package com.alicp.jetcache.redis.springdata;
 
+import com.alicp.jetcache.Cache;
 import com.alicp.jetcache.LoadingCacheTest;
 import com.alicp.jetcache.RefreshCacheTest;
 import com.alicp.jetcache.support.Fastjson2KeyConvertor;
@@ -9,12 +10,16 @@ import com.alicp.jetcache.support.KryoValueDecoder;
 import com.alicp.jetcache.support.KryoValueEncoder;
 import com.alicp.jetcache.test.external.AbstractExternalCacheTest;
 
+import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
+import org.springframework.data.redis.connection.RedisConnection;
 import org.springframework.data.redis.connection.RedisConnectionFactory;
 import org.springframework.data.redis.connection.RedisStandaloneConfiguration;
 import org.springframework.data.redis.connection.jedis.JedisConnectionFactory;
 import org.springframework.data.redis.connection.lettuce.LettuceConnectionFactory;
 
+import java.nio.charset.StandardCharsets;
+import java.util.Map;
 import java.util.Random;
 import java.util.concurrent.TimeUnit;
 
@@ -41,8 +46,29 @@ public class RedisSpringDataCacheTest extends AbstractExternalCacheTest {
     }
 
 
-    private void doTest(RedisConnectionFactory connectionFactory) throws Exception {
+    private void testPutAllPipeline(RedisConnectionFactory connectionFactory) {
+        String prefix = new Random().nextInt() + ":";
+        Cache<String, String> batchCache = RedisSpringDataCacheBuilder.createBuilder()
+                .connectionFactory(connectionFactory)
+                .keyPrefix(prefix)
+                .keyConvertor(null)
+                .valueEncoder(JavaValueEncoder.INSTANCE)
+                .valueDecoder(JavaValueDecoder.INSTANCE)
+                .putAllPipelineSize(2)
+                .buildCache();
+        Map<String, String> values = Map.of("a", "1", "b", "2", "c", "3", "d", "4", "e", "5");
+        Assertions.assertTrue(batchCache.PUT_ALL(values, 30, TimeUnit.SECONDS).isSuccess());
+        Assertions.assertEquals(values, batchCache.getAll(values.keySet()));
+        try (RedisConnection con = connectionFactory.getConnection()) {
+            for (String key : values.keySet()) {
+                long ttl = con.keyCommands().pTtl((prefix + key).getBytes(StandardCharsets.UTF_8));
+                Assertions.assertTrue(ttl > 0 && ttl <= 30000);
+            }
+        }
+    }
 
+    private void doTest(RedisConnectionFactory connectionFactory) throws Exception {
+        testPutAllPipeline(connectionFactory);
 
         cache = RedisSpringDataCacheBuilder.createBuilder()
                 .keyConvertor(Fastjson2KeyConvertor.INSTANCE)

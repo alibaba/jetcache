@@ -61,7 +61,9 @@ public class RedisSpringDataAutoConfiguration {
                 }
                 factory = beans.get(connectionFactoryName);
             }
-            ExternalCacheBuilder builder = RedisSpringDataCacheBuilder.createBuilder().connectionFactory(factory);
+            ExternalCacheBuilder builder = RedisSpringDataCacheBuilder.createBuilder()
+                    .connectionFactory(factory)
+                    .putAllPipelineSize(ct.getProperty("putAllPipelineSize", 0));
             parseGeneralConfig(builder, ct);
             return builder;
         }

@@ -71,6 +71,15 @@ jetcache:
 1. put等方法上未指定超时时间，使用Cache实例的默认超时时间
 1. Cache实例的默认超时时间，通过在@CreateCache和@Cached上的expire属性指定，如果没有指定，使用yml中定义的全局配置，例如@Cached(cacheType=local)使用jetcache.local.default.expireAfterWriteInMillis，如果仍未指定则是无穷大
 
+## Spring Data Redis 批量写入
+
+`type: redis.springdata` 的缓存可以设置 `jetcache.remote.default.putAllPipelineSize`，也可以使用
+`RedisSpringDataCacheBuilder.createBuilder().putAllPipelineSize(128)`。默认值为 0，小于 2 时关闭流水线。
+例如设为 128 时，少于 128 个键仍逐条写入，300 个键分成 128、128、44 三批。每个键仍使用带毫秒过期时间的 PSETEX。
+
+流水线不保证原子性。某条命令失败时，同批其他命令可能已执行，JetCache 不会自动重发。集群连接、
+已有事务或已有流水线沿用原路径。部分驱动会为流水线申请专用连接，建议按实际连接池和批量大小测试后再开启。
+
 ## 反序列化过滤器配置
 
 JetCache 2.8.x 默认开启反序列化过滤器。过滤器同时维护**允许列表**和**拒绝列表**，拒绝列表优先级最高，即使用户添加了允许模式也无法绕过拒绝规则。

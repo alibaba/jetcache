@@ -9,6 +9,7 @@ import com.alicp.jetcache.MultiGetResult;
 import com.alicp.jetcache.external.AbstractExternalCache;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.data.redis.connection.RedisClusterConnection;
 import org.springframework.data.redis.connection.RedisConnection;
 import org.springframework.data.redis.connection.RedisConnectionFactory;
 import org.springframework.data.redis.connection.RedisStringCommands;
@@ -16,6 +17,7 @@ import org.springframework.data.redis.core.types.Expiration;
 
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -146,13 +148,21 @@ public class RedisSpringDataCache<K, V> extends AbstractExternalCache<K, V> {
         RedisConnection con = null;
         try {
             con = connectionFactory.getConnection();
+            if (map.isEmpty()) {
+                return CacheResult.SUCCESS_WITHOUT_MSG;
+            }
+            long ttl = timeUnit.toMillis(expireAfterWrite);
+            int batchSize = config.getPutAllPipelineSize();
             int failCount = 0;
-            for (Map.Entry<? extends K, ? extends V> en : map.entrySet()) {
-                CacheValueHolder<V> holder = new CacheValueHolder(en.getValue(), timeUnit.toMillis(expireAfterWrite));
-                Boolean result = con.pSetEx(buildKey(en.getKey()),
-                        timeUnit.toMillis(expireAfterWrite), valueEncoder.apply(holder));
-                if(!Boolean.TRUE.equals(result)){
-                    failCount++;
+            // Jedis Cluster does not support pipelines. Never close a caller's pipeline.
+            if (batchSize > 1 && map.size() >= batchSize && !(con instanceof RedisClusterConnection)
+                    && !con.isQueueing() && !con.isPipelined()) {
+                failCount = putAllPipelined(con, map, ttl, batchSize);
+            } else {
+                for (Map.Entry<? extends K, ? extends V> entry : map.entrySet()) {
+                    if (!Boolean.TRUE.equals(putEntry(con, entry, ttl))) {
+                        failCount++;
+                    }
                 }
             }
             return failCount == 0 ? CacheResult.SUCCESS_WITHOUT_MSG :
@@ -163,6 +173,39 @@ public class RedisSpringDataCache<K, V> extends AbstractExternalCache<K, V> {
         } finally {
             closeConnection(con);
         }
+    }
+
+    private Boolean putEntry(RedisConnection con, Map.Entry<? extends K, ? extends V> entry, long ttl) {
+        CacheValueHolder<V> holder = new CacheValueHolder<>(entry.getValue(), ttl);
+        return con.pSetEx(buildKey(entry.getKey()), ttl, valueEncoder.apply(holder));
+    }
+
+    private int putAllPipelined(RedisConnection con, Map<? extends K, ? extends V> map, long ttl, int batchSize) {
+        Iterator<? extends Map.Entry<? extends K, ? extends V>> entries = map.entrySet().iterator();
+        int failCount = 0;
+        while (entries.hasNext()) {
+            int sent = 0;
+            List<Object> replies;
+            con.openPipeline();
+            try {
+                while (sent < batchSize && entries.hasNext()) {
+                    putEntry(con, entries.next(), ttl);
+                    sent++;
+                }
+            } finally {
+                replies = con.closePipeline();
+            }
+            if (replies.size() != sent) {
+                throw new IllegalStateException("Expected " + sent + " PSETEX replies, got " + replies.size());
+            }
+            // Spring Data returns the raw Redis status when result conversion is disabled.
+            for (Object reply : replies) {
+                if (!Boolean.TRUE.equals(reply) && !"OK".equals(reply)) {
+                    failCount++;
+                }
+            }
+        }
+        return failCount;
     }
 
     @Override

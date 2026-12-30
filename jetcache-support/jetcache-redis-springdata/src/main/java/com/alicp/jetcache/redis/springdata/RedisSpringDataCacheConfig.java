@@ -17,6 +17,15 @@ public class RedisSpringDataCacheConfig<K, V> extends ExternalCacheConfig<K, V> 
      * optional.
      */
     private RedisMessageListenerContainer listenerContainer;
+    private int putAllPipelineSize;
+
+    public int getPutAllPipelineSize() {
+        return putAllPipelineSize;
+    }
+
+    public void setPutAllPipelineSize(int putAllPipelineSize) {
+        this.putAllPipelineSize = putAllPipelineSize;
+    }
 
     public RedisConnectionFactory getConnectionFactory() {
         return connectionFactory;
