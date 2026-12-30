@@ -51,6 +51,20 @@ public class RedisSpringDataCacheBuilder<T extends ExternalCacheBuilder<T>> exte
         getConfig().setConnectionFactory(connectionFactory);
     }
 
+    /**
+     * Pipeline PUT_ALL when the map fills at least one batch. Smaller maps use
+     * direct writes, as some drivers need a dedicated connection for pipelining.
+     * Values below two disable pipelining (the default).
+     */
+    public T putAllPipelineSize(int size) {
+        getConfig().setPutAllPipelineSize(size);
+        return self();
+    }
+
+    public void setPutAllPipelineSize(int size) {
+        getConfig().setPutAllPipelineSize(size);
+    }
+
     public T listenerContainer(RedisMessageListenerContainer listenerContainer) {
         getConfig().setListenerContainer(listenerContainer);
         return self();

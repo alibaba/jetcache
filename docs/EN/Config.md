@@ -71,6 +71,17 @@ There are multi place which the write expire time can be set:
 1. if not set in method like ```put```, use default expire of the ```Cache``` instance
 1. the default expire of the ```Cache``` instance can be set in attribute on ```@CreateCache``` or ```@Cached```, if not, JetCache use global config ```defaultExpireInMillis``` defined in yml(for instance ```@Cached(cacheType=local)``` use ```jetcache.local.default.expireAfterWriteInMillis```), if there is not defined yet then use infinity.
 
+## Spring Data Redis batch writes
+
+For `type: redis.springdata`, set `jetcache.remote.default.putAllPipelineSize` or use
+`RedisSpringDataCacheBuilder.createBuilder().putAllPipelineSize(128)`. Values below 2 disable pipelining (default 0).
+With 128, smaller maps use direct writes and 300 entries use batches of 128, 128 and 44.
+Each key still uses PSETEX with its expiration in milliseconds.
+
+Pipelines are non-atomic. Other commands in a failed batch may have run, so JetCache does not replay the batch.
+Cluster connections, active transactions and existing pipelines keep their original behavior.
+Some drivers acquire a dedicated connection for pipelining. Benchmark with your connection pool and batch sizes before enabling it.
+
 ## Deserialization Filter Configuration
 
 JetCache 2.8.x enables deserialization filter by default. The filter maintains both an **allow list** and a **deny list**. The deny list takes the highest priority and cannot be overridden by user-defined allow patterns.

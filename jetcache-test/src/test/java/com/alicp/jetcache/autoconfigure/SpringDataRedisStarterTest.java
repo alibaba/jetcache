@@ -4,6 +4,8 @@ import com.alicp.jetcache.Cache;
 import com.alicp.jetcache.anno.CreateCache;
 import com.alicp.jetcache.anno.config.EnableCreateCacheAnnotation;
 import com.alicp.jetcache.anno.config.EnableMethodCache;
+import com.alicp.jetcache.anno.support.GlobalCacheConfig;
+import com.alicp.jetcache.redis.springdata.RedisSpringDataCacheBuilder;
 import com.alicp.jetcache.test.beans.MyFactoryBean;
 import com.alicp.jetcache.test.spring.SpringTest;
 import org.junit.jupiter.api.Assertions;
@@ -35,7 +37,12 @@ public class SpringDataRedisStarterTest extends SpringTest {
     @Test
     public void tests() throws Exception {
         System.setProperty("spring.profiles.active", "redis-springdata");
-        context = SpringApplication.run(SpringDataRedisStarterTest.class);
+        context = SpringApplication.run(SpringDataRedisStarterTest.class,
+                "--jetcache.remote.default.putAllPipelineSize=128");
+        GlobalCacheConfig config = context.getBean(GlobalCacheConfig.class);
+        RedisSpringDataCacheBuilder<?> builder =
+                (RedisSpringDataCacheBuilder<?>) config.getRemoteCacheBuilders().get("default");
+        Assertions.assertEquals(128, builder.getConfig().getPutAllPipelineSize());
         doTest();
     }
 
